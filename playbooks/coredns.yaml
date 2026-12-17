@@ -1,0 +1,7 @@
+- name: Deploy k3s and dependancies to infrastructure
+  hosts: "{{target_host_group}}"
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: rolehippie.coredns
