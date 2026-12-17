@@ -1,4 +1,4 @@
-# {{ ansible_managed }}
+# Managed by Ansible: system_dns role
 {% for nameserver in system_dns_nameservers %}
 nameserver {{ nameserver }}
 {% endfor %}
