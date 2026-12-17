@@ -1,0 +1,5 @@
+---
+system_base_hostname: "{{ inventory_hostname }}"
+system_base_timezone: Europe/Bucharest
+system_base_manage_etc_hosts: true
+system_base_preserve_hostname_cloud_init: true

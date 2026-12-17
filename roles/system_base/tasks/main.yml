@@ -1,0 +1,49 @@
+---
+- name: Validate hostname
+  ansible.builtin.assert:
+    that:
+      - system_base_hostname is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+    fail_msg: >-
+      '{{ system_base_hostname }}' is not a valid hostname
+      (lowercase letters, digits and hyphens, max 63 characters).
+    quiet: true
+
+- name: Keep hostname resolvable in /etc/hosts
+  when: system_base_manage_etc_hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ system_base_hostname }}"
+    insertafter: '^127\.0\.0\.1\s'
+    owner: root
+    group: root
+    mode: u=rw,g=r,o=r
+
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ system_base_hostname }}"
+    use: systemd
+
+- name: Check for cloud-init
+  when: system_base_preserve_hostname_cloud_init
+  ansible.builtin.stat:
+    path: /etc/cloud/cloud.cfg.d
+  register: system_base_cloud_init
+
+- name: Prevent cloud-init from resetting the hostname
+  when:
+    - system_base_preserve_hostname_cloud_init
+    - system_base_cloud_init.stat.isdir | default(false)
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-mydome-preserve-hostname.cfg
+    content: |
+      # Managed by Ansible: system_base role
+      preserve_hostname: true
+    owner: root
+    group: root
+    mode: u=rw,g=r,o=r
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ system_base_timezone }}"
+  notify: Restart cron
