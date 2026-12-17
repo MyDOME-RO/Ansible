@@ -1,0 +1,5 @@
+---
+# containerd uses this profile name for containers with the runtime/default
+# AppArmor profile, and keeps an already loaded profile with this name.
+containerd_apparmor_profile_name: cri-containerd.apparmor.d
+containerd_apparmor_profile_path: /etc/apparmor.d/cri-containerd.apparmor.d

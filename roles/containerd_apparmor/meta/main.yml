@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: MyDOME
+  description: Preload containerd's AppArmor profile with the stacked-peer fix
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all
+dependencies: []

@@ -1,0 +1,17 @@
+---
+- name: Check whether AppArmor is enabled
+  ansible.builtin.slurp:
+    src: /sys/module/apparmor/parameters/enabled
+  register: containerd_apparmor_enabled
+  failed_when: false
+
+- name: Install the containerd AppArmor profile
+  when: (containerd_apparmor_enabled.content | default('') | b64decode | trim) == 'Y'
+  ansible.builtin.template:
+    src: cri-containerd.apparmor.d.j2
+    dest: "{{ containerd_apparmor_profile_path }}"
+    owner: root
+    group: root
+    mode: u=rw,g=r,o=r
+    validate: apparmor_parser --skip-kernel-load --skip-cache %s
+  notify: Load the containerd AppArmor profile into the kernel

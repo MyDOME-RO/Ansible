@@ -1,0 +1,10 @@
+---
+# Replacing a loaded profile also updates the containers it already confines.
+- name: Load the containerd AppArmor profile into the kernel
+  ansible.builtin.command:
+    argv:
+      - apparmor_parser
+      - --replace
+      - --write-cache
+      - "{{ containerd_apparmor_profile_path }}"
+  changed_when: true
