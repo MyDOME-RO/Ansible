@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+{% for nameserver in system_dns_nameservers %}
+nameserver {{ nameserver }}
+{% endfor %}
+{% if system_dns_search | length > 0 %}
+search {{ system_dns_search | join(' ') }}
+{% endif %}
+{% if system_dns_options | length > 0 %}
+options {{ system_dns_options | join(' ') }}
+{% endif %}

@@ -1,0 +1,8 @@
+---
+system_dns_nameservers:
+  - 127.0.0.1
+system_dns_search: "{{ ansible_facts['dns']['search'] | default([]) }}"
+system_dns_options:
+  - edns0
+  - trust-ad
+system_dns_test_name: github.com

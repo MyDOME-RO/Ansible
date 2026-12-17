@@ -1,3 +1,6 @@
 ---
 roles:
   - name: rolehippie.coredns
+
+collections:
+  - name: ansible.posix

@@ -1,0 +1,77 @@
+---
+- name: Apply pending CoreDNS restarts before switching DNS
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for local DNS servers
+  loop: "{{ system_dns_nameservers }}"
+  ansible.builtin.wait_for:
+    host: "{{ item }}"
+    port: 53
+    timeout: 30
+
+- name: Switch host DNS resolution
+  block:
+    - name: Write resolv.conf
+      ansible.builtin.template:
+        src: resolv.conf.j2
+        dest: /etc/resolv.conf
+        follow: false
+        owner: root
+        group: root
+        mode: u=rw,g=r,o=r
+
+    - name: Create systemd-resolved drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/resolved.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: u=rwx,g=rx,o=rx
+
+    - name: Disable systemd-resolved stub listener
+      register: system_dns_resolved_config
+      ansible.builtin.copy:
+        dest: /etc/systemd/resolved.conf.d/system-dns.conf
+        content: |
+          # {{ ansible_managed }}
+          [Resolve]
+          DNSStubListener=no
+        owner: root
+        group: root
+        mode: u=rw,g=r,o=r
+
+    - name: Restart systemd-resolved
+      when: system_dns_resolved_config is changed
+      ansible.builtin.systemd:
+        name: systemd-resolved
+        state: restarted
+
+    - name: Verify name resolution
+      changed_when: false
+      ansible.builtin.command:
+        argv:
+          - getent
+          - ahosts
+          - "{{ system_dns_test_name }}"
+
+  rescue:
+    - name: Restore systemd-resolved resolv.conf
+      ansible.builtin.file:
+        src: /run/systemd/resolve/stub-resolv.conf
+        dest: /etc/resolv.conf
+        state: link
+        force: true
+
+    - name: Remove systemd-resolved drop-in
+      ansible.builtin.file:
+        path: /etc/systemd/resolved.conf.d/system-dns.conf
+        state: absent
+
+    - name: Restart systemd-resolved after rollback
+      ansible.builtin.systemd:
+        name: systemd-resolved
+        state: restarted
+
+    - name: Report DNS switch failure
+      ansible.builtin.fail:
+        msg: DNS switch failed; systemd-resolved configuration was restored.
