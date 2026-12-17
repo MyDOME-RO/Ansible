@@ -1,0 +1,8 @@
+---
+- name: Deploy k3s and dependancies to infrastructure
+  hosts: k3s
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: rolehippie.coredns
