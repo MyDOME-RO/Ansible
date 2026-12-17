@@ -57,7 +57,6 @@
         api_token_id: "{{ proxmox_api_token_id }}"
         api_token_secret: "{{ proxmox_api_token_secret }}"
         validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
         vmid: "{{ vmid }}"
         snapname: "{{ proxmox_snapshoot_name }}"
         description: "Created by Ansible"
@@ -75,7 +74,6 @@
           api_token_id: "{{ proxmox_api_token_id }}"
           api_token_secret: "{{ proxmox_api_token_secret }}"
           validate_certs: "{{ proxmox_validate_certs }}"
-          node: "{{ proxmox_node }}"
           vmid: "{{ vmid }}"
           snapname: "{{ proxmox_snapshoot_name }}"
           state: rollback
@@ -103,7 +101,6 @@
         api_token_id: "{{ proxmox_api_token_id }}"
         api_token_secret: "{{ proxmox_api_token_secret }}"
         validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
         vmid: "{{ vmid }}"
         snapname: "{{ proxmox_snapshoot_name }}"
         state: absent
