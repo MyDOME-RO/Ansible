@@ -1,0 +1,45 @@
+---
+- name: Run Flux CLI client version check
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  ansible.builtin.command:
+    argv:
+      - "{{ flux_cli_install_dir }}/flux"
+      - version
+      - --client
+  register: flux_cli_verified_version
+
+- name: Confirm installed Flux CLI version
+  ansible.builtin.assert:
+    that:
+      - flux_cli_verified_version.rc == 0
+      - >-
+        flux_cli_verified_version.stdout is
+        search('(?m)^flux version ' ~ (flux_cli_version | regex_escape) ~ '(?:\s|$)')
+    fail_msg: >-
+      Flux CLI verification failed. Expected version {{ flux_cli_version }};
+      command output was {{ flux_cli_verified_version.stdout | default('') }}.
+    quiet: true
+
+- name: Run optional Flux Kubernetes prerequisite check
+  when: flux_cli_check_prerequisites
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  ansible.builtin.command:
+    argv:
+      - "{{ flux_cli_install_dir }}/flux"
+      - check
+      - --pre
+  register: flux_cli_prerequisite_check
+
+- name: Report Flux Kubernetes prerequisite check failure
+  when:
+    - flux_cli_check_prerequisites
+    - flux_cli_prerequisite_check.rc != 0
+  ansible.builtin.fail:
+    msg: >-
+      Flux prerequisite check failed (rc={{ flux_cli_prerequisite_check.rc }}):
+      {{ flux_cli_prerequisite_check.stdout | default('') }}
+      {{ flux_cli_prerequisite_check.stderr | default('') }}

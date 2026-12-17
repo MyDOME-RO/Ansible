@@ -1,0 +1,91 @@
+---
+- name: Install the pinned Flux CLI release
+  when: not ansible_check_mode
+  block:
+    - name: Create temporary Flux CLI staging directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: ansible-flux-cli-
+      register: flux_cli_tempdir
+
+    - name: Download verified Flux CLI release archive
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/fluxcd/flux2/releases/download/v{{ flux_cli_version
+          }}/flux_{{ flux_cli_version }}_linux_{{ flux_cli_arch }}.tar.gz
+        dest: "{{ flux_cli_tempdir.path }}/flux.tar.gz"
+        checksum: "sha256:{{ flux_cli_checksums[flux_cli_version][flux_cli_arch] }}"
+        validate_certs: true
+        mode: "0600"
+
+    - name: Extract Flux CLI release archive into staging
+      ansible.builtin.unarchive:
+        src: "{{ flux_cli_tempdir.path }}/flux.tar.gz"
+        dest: "{{ flux_cli_tempdir.path }}"
+        remote_src: true
+
+    - name: Verify staged Flux CLI version before installation
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      ansible.builtin.command:
+        argv:
+          - "{{ flux_cli_tempdir.path }}/flux"
+          - version
+          - --client
+      register: flux_cli_staged_version
+
+    - name: Reject staged binary with an unexpected version
+      ansible.builtin.assert:
+        that:
+          - flux_cli_staged_version.rc == 0
+          - >-
+            flux_cli_staged_version.stdout is
+            search('(?m)^flux version ' ~ (flux_cli_version | regex_escape) ~ '(?:\s|$)')
+        fail_msg: >-
+          The downloaded Flux CLI did not report the requested version
+          {{ flux_cli_version }}. The existing installation was left unchanged.
+        quiet: true
+
+    - name: Ensure Flux CLI install directory exists
+      become: true
+      ansible.builtin.file:
+        path: "{{ flux_cli_install_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Atomically install Flux CLI binary
+      become: true
+      ansible.builtin.copy:
+        src: "{{ flux_cli_tempdir.path }}/flux"
+        dest: "{{ flux_cli_install_dir }}/flux"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+  rescue:
+    - name: Report Flux CLI installation failure
+      ansible.builtin.fail:
+        msg: >-
+          Flux CLI {{ flux_cli_version }} installation failed.
+          Staging files will be removed. Original error:
+          {{ ansible_failed_result.msg | default(ansible_failed_result | string) }}
+
+  always:
+    - name: Remove temporary Flux CLI staging directory
+      when:
+        - flux_cli_tempdir is defined
+        - flux_cli_tempdir.path is defined
+      ansible.builtin.file:
+        path: "{{ flux_cli_tempdir.path }}"
+        state: absent
+
+- name: Report pending Flux CLI installation in check mode
+  when: ansible_check_mode
+  ansible.builtin.debug:
+    msg: >-
+      Flux CLI {{ flux_cli_version }} would be installed at
+      {{ flux_cli_install_dir }}/flux; no files were changed in check mode.

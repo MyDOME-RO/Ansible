@@ -14,3 +14,6 @@
 
 - name: Deploy k3s cluster
   ansible.builtin.import_playbook: k3s.orchestration.site
+
+- name: Install Flux CLI on the control-plane host
+  ansible.builtin.import_playbook: flux_cli.yaml

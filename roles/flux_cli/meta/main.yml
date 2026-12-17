@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: MyDOME
+  description: Install and verify the Flux CLI binary
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all
+dependencies: []

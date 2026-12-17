@@ -1,0 +1,78 @@
+---
+- name: Validate Flux CLI configuration and host platform
+  ansible.builtin.assert:
+    that:
+      - flux_cli_version is string
+      - flux_cli_version is match('^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$')
+      - flux_cli_install_dir is string
+      - flux_cli_install_dir is match('^/')
+      - ansible_system == 'Linux'
+    fail_msg: >-
+      Flux CLI requires a pinned semantic version, an absolute install directory,
+      and a Linux host.
+    quiet: true
+
+- name: Validate supported host architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_architecture in ['x86_64', 'aarch64']
+    fail_msg: >-
+      Unsupported Flux CLI architecture '{{ ansible_architecture }}'.
+      Supported architectures are x86_64 and aarch64.
+    quiet: true
+
+- name: Map host architecture to the Flux release architecture
+  ansible.builtin.set_fact:
+    flux_cli_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] }}"
+
+- name: Validate pinned Flux CLI checksum
+  ansible.builtin.assert:
+    that:
+      - flux_cli_checksums is mapping
+      - flux_cli_version in flux_cli_checksums
+      - flux_cli_arch in flux_cli_checksums[flux_cli_version]
+      - flux_cli_checksums[flux_cli_version][flux_cli_arch] is match('^[a-f0-9]{64}$')
+    fail_msg: >-
+      No valid SHA-256 checksum is configured for Flux CLI {{ flux_cli_version }}
+      on {{ flux_cli_arch }}. Add a verified digest to flux_cli_checksums.
+    quiet: true
+
+- name: Check installed Flux CLI binary
+  ansible.builtin.stat:
+    path: "{{ flux_cli_install_dir }}/flux"
+  register: flux_cli_binary
+
+- name: Read installed Flux CLI version
+  when:
+    - flux_cli_binary.stat.exists
+    - flux_cli_binary.stat.executable
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  ansible.builtin.command:
+    argv:
+      - "{{ flux_cli_install_dir }}/flux"
+      - version
+      - --client
+  register: flux_cli_existing_version
+
+- name: Determine whether Flux CLI installation is required
+  ansible.builtin.set_fact:
+    flux_cli_install_required: >-
+      {{
+        not (flux_cli_binary.stat.exists | default(false))
+        or not (flux_cli_binary.stat.executable | default(false))
+        or ((flux_cli_existing_version.rc | default(1)) != 0)
+        or not (
+          (flux_cli_existing_version.stdout | default(''))
+          is search('(?m)^flux version ' ~ (flux_cli_version | regex_escape) ~ '(?:\s|$)')
+        )
+      }}
+
+- name: Install Flux CLI
+  ansible.builtin.include_tasks: install.yml
+  when: flux_cli_install_required
+
+- name: Verify Flux CLI installation
+  ansible.builtin.include_tasks: verify.yml
+  when: not (ansible_check_mode and flux_cli_install_required)
