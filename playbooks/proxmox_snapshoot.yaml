@@ -34,21 +34,18 @@
       no_log: false
       when: proxmox_snapshoot_action == 'create'
 
-    - name: Fail if snapshot already exists
-      ansible.builtin.assert:
-        that:
-          - >-
-            proxmox_snapshoot_name not in
-            (proxmox_existing_snapshots.json.data
-             | map(attribute='name') | list)
-        fail_msg: >-
+    - name: Report existing VM snapshot
+      ansible.builtin.debug:
+        msg: >-
           Snapshot '{{ proxmox_snapshoot_name }}' already exists
           on VM {{ vmid }} ({{ inventory_hostname }}).
-          Snapshot creation aborted.
-        success_msg: >-
-          Snapshot '{{ proxmox_snapshoot_name }}' does not exist
-          on VM {{ vmid }}. Creation can proceed.
-      when: proxmox_snapshoot_action == 'create'
+          Keeping the existing snapshot; no additional snapshot will be created.
+      when:
+        - proxmox_snapshoot_action == 'create'
+        - >-
+          proxmox_snapshoot_name in
+          (proxmox_existing_snapshots.json.data
+           | map(attribute='name') | list)
 
     - name: Create VM snapshot
       community.proxmox.proxmox_snap:
@@ -64,7 +61,12 @@
         vmstate: false
         timeout: "{{ action_wait_timeout }}"
       delegate_to: localhost
-      when: proxmox_snapshoot_action == 'create'
+      when:
+        - proxmox_snapshoot_action == 'create'
+        - >-
+          proxmox_snapshoot_name not in
+          (proxmox_existing_snapshots.json.data
+           | map(attribute='name') | list)
 
     - block: 
       - name: Roll back VM snapshot
