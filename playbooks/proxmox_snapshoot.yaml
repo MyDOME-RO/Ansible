@@ -31,7 +31,7 @@
         status_code: 200
       delegate_to: localhost
       register: proxmox_existing_snapshots
-      no_log: true
+      no_log: false
       when: proxmox_snapshoot_action == 'create'
 
     - name: Fail if snapshot already exists
