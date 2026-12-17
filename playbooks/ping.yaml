@@ -1,0 +1,8 @@
+---
+- name: Test MyDOME SSH connectivity
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Verify Ansible connection
+      ansible.builtin.ping:
