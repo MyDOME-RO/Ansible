@@ -1,5 +1,8 @@
 ---
-system_base_hostname: "{{ inventory_hostname }}"
+# Inventory hosts may be FQDNs: the static hostname is the first label,
+# the full name is published as FQDN through /etc/hosts.
+system_base_fqdn: "{{ inventory_hostname }}"
+system_base_hostname: "{{ system_base_fqdn.split('.')[0] }}"
 system_base_timezone: Europe/Bucharest
 system_base_manage_etc_hosts: true
 system_base_preserve_hostname_cloud_init: true

@@ -3,17 +3,19 @@
   ansible.builtin.assert:
     that:
       - system_base_hostname is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - system_base_fqdn is match('^' ~ (system_base_hostname | regex_escape) ~ '(\\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*$')
     fail_msg: >-
-      '{{ system_base_hostname }}' is not a valid hostname
-      (lowercase letters, digits and hyphens, max 63 characters).
+      Invalid hostname '{{ system_base_hostname }}' or FQDN '{{ system_base_fqdn }}'.
+      The hostname must be lowercase letters, digits and hyphens (max 63 characters),
+      and the FQDN must start with it.
     quiet: true
 
-- name: Keep hostname resolvable in /etc/hosts
+- name: Keep hostname and FQDN resolvable in /etc/hosts
   when: system_base_manage_etc_hosts
   ansible.builtin.lineinfile:
     path: /etc/hosts
     regexp: '^127\.0\.1\.1\s'
-    line: "127.0.1.1 {{ system_base_hostname }}"
+    line: "127.0.1.1 {{ ([system_base_fqdn, system_base_hostname] | unique) | join(' ') }}"
     insertafter: '^127\.0\.0\.1\s'
     owner: root
     group: root
