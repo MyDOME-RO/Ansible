@@ -26,6 +26,9 @@
 
 - name: Run optional Flux Kubernetes prerequisite check
   when: flux_cli_check_prerequisites
+  become: "{{ flux_cli_check_prerequisites_become }}"
+  environment:
+    KUBECONFIG: "{{ flux_cli_kubeconfig }}"
   check_mode: false
   changed_when: false
   failed_when: false

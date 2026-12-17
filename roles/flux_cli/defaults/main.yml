@@ -2,6 +2,9 @@
 flux_cli_version: "2.10.2"
 flux_cli_install_dir: /usr/local/bin
 flux_cli_check_prerequisites: false
+flux_cli_kubeconfig: /etc/rancher/k3s/k3s.yaml
+flux_cli_configure_shell: true
+flux_cli_check_prerequisites_become: true
 
 # SHA-256 digests reported for these assets by the GitHub Releases API.
 flux_cli_checksums:

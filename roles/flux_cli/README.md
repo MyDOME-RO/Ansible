@@ -21,6 +21,9 @@ official GitHub Releases API. TLS certificate validation remains enabled.
 | `flux_cli_version` | `"2.10.2"` | Explicit Flux CLI release version (without the `v` prefix). |
 | `flux_cli_install_dir` | `/usr/local/bin` | Absolute directory in which `flux` is installed. |
 | `flux_cli_check_prerequisites` | `false` | Run read-only `flux check --pre` after binary verification. |
+| `flux_cli_kubeconfig` | `/etc/rancher/k3s/k3s.yaml` | Absolute kubeconfig path for shell defaults and the prerequisite check. |
+| `flux_cli_configure_shell` | `true` | Manage `/etc/profile.d/flux-cli.sh` for login shells; disabling removes the managed file. |
+| `flux_cli_check_prerequisites_become` | `true` | Run the optional prerequisite check as the become user (normally root), to read K3s's protected kubeconfig. |
 | `flux_cli_checksums` | See `defaults/main.yml` | Version-to-architecture SHA-256 map. An unmapped release fails before download. |
 
 ## Usage
@@ -48,6 +51,44 @@ staged binary, and installs it atomically with root ownership and mode `0755`.
 Temporary staging files are removed even when installation fails. Flux reports
 its version as YAML (for example, `flux: v2.10.2`); the role matches this
 against the configured version without the `v` prefix.
+
+## K3s kubeconfig
+
+K3s writes its administrator kubeconfig to `/etc/rancher/k3s/k3s.yaml`.
+Without a kubeconfig, Flux may try `localhost:8080`. The role sets a default
+`KUBECONFIG` in `/etc/profile.d/flux-cli.sh` for new login shells. An already
+set, nonempty `KUBECONFIG` is preserved. This shell default also affects other
+Kubernetes clients, such as kubectl. For the current shell, source the file:
+
+```sh
+. /etc/profile.d/flux-cli.sh
+```
+
+Non-login shells and automation may not read `/etc/profile.d`; the role passes
+`KUBECONFIG` explicitly to its optional prerequisite check and runs that check
+with privilege escalation by default. For manual checks with the default
+root-readable K3s configuration, use:
+
+```sh
+sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml /usr/local/bin/flux check --pre
+```
+
+Setting an environment variable does not grant permission to read the file.
+The role does not copy, create, or loosen permissions on the kubeconfig, which
+contains cluster-admin credentials. Do not make it world-readable. For non-K3s
+hosts or a dedicated non-root administration account, configure an appropriate
+kubeconfig and access permissions separately:
+
+```yaml
+flux_cli_kubeconfig: /home/admin/.kube/config
+flux_cli_configure_shell: false
+flux_cli_check_prerequisites_become: false
+```
+
+The kubeconfig need not exist to install the CLI; it must exist and be readable
+by the execution user for cluster commands. Shell configuration is managed even
+when the desired CLI version is already installed. No cluster resources are
+created or changed.
 
 ## Updating or rolling back a version
 
@@ -79,7 +120,7 @@ On the managed host:
 Optional read-only compatibility check:
 
 ```sh
-/usr/local/bin/flux check --pre
+sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml /usr/local/bin/flux check --pre
 ```
 
 Repository validation commands:
@@ -94,11 +135,15 @@ yamllint --strict \
   playbooks/flux_cli.yaml
 ansible-playbook -i inventories/MyDOME/all.yaml playbooks/flux_cli.yaml --syntax-check
 ansible-lint roles/flux_cli playbooks/flux_cli.yaml
+ansible-playbook -i localhost, roles/flux_cli/tests/kubeconfig.yml
 ansible-playbook -i inventories/MyDOME/all.yaml playbooks/flux_cli.yaml --check --diff
 ```
 
 The Ansible repository currently has no Molecule or role integration-test
-framework. The commands above cover YAML, playbook parsing, lint, and check-mode
+framework. The local kubeconfig regression test uses a mock CLI in a temporary
+directory, needs no cluster or sudo, and verifies that the prerequisite command
+receives a custom kubeconfig path (including spaces). The other commands cover
+YAML, playbook parsing, lint, and check-mode
 planning; install, repeat-run, upgrade, downgrade, checksum-failure, and
 temporary-file behavior should additionally be exercised in a disposable Linux
 test host before production use.
@@ -117,4 +162,7 @@ test host before production use.
   confirm the release archive and configured version/checksum pair.
 - **Prerequisite check fails:** the CLI is still installed and verified, but
   the optional `flux check --pre` reports cluster compatibility or access
-  issues. This role does not upgrade Kubernetes or alter the cluster.
+  issues. Confirm `flux_cli_kubeconfig` exists and the execution user can read
+  it. K3s Kubernetes `v1.31.12+k3s1` is below the supported range for recent Flux
+  releases; configuring kubeconfig does not resolve that compatibility issue.
+  This role does not upgrade Kubernetes or alter the cluster.

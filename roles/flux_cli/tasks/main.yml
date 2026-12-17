@@ -6,10 +6,12 @@
       - flux_cli_version is match('^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$')
       - flux_cli_install_dir is string
       - flux_cli_install_dir is match('^/')
+      - flux_cli_kubeconfig is string
+      - flux_cli_kubeconfig is match('^/')
       - ansible_system == 'Linux'
     fail_msg: >-
-      Flux CLI requires a pinned semantic version, an absolute install directory,
-      and a Linux host.
+      Flux CLI requires a pinned semantic version, absolute install and kubeconfig
+      paths, and a Linux host.
     quiet: true
 
 - name: Validate supported host architecture
@@ -72,6 +74,37 @@
 - name: Install Flux CLI
   ansible.builtin.include_tasks: install.yml
   when: flux_cli_install_required
+
+- name: Ensure shell profile directory exists
+  when: flux_cli_configure_shell
+  become: true
+  ansible.builtin.file:
+    path: /etc/profile.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure default kubeconfig for login shells
+  when: flux_cli_configure_shell
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/profile.d/flux-cli.sh
+    content: |
+      # Managed by Ansible: flux_cli role
+      if [ -z "${KUBECONFIG:-}" ]; then
+        export KUBECONFIG={{ flux_cli_kubeconfig | quote }}
+      fi
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Remove managed kubeconfig shell profile when disabled
+  when: not flux_cli_configure_shell
+  become: true
+  ansible.builtin.file:
+    path: /etc/profile.d/flux-cli.sh
+    state: absent
 
 - name: Verify Flux CLI installation
   ansible.builtin.include_tasks: verify.yml
