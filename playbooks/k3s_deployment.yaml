@@ -12,8 +12,37 @@
     - role: system_dns
     - role: system_base
 
-- name: Deploy k3s cluster
+- name: Detect existing k3s installations
+  hosts: k3s_cluster
+  gather_facts: false
+  tasks:
+    - name: Check for the k3s binary
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+      register: k3s_binary
+
+    - name: Record whether k3s is already installed
+      ansible.builtin.set_fact:
+        k3s_installed: "{{ k3s_binary.stat.exists }}"
+
+# Upgrade before installing so newly added nodes never join servers running an
+# older k3s. The upgrade playbook already restarts servers one at a time (serial: 1).
+- name: Upgrade k3s on nodes that already run it
+  ansible.builtin.import_playbook: k3s.orchestration.upgrade
+  when: k3s_installed
+
+- name: Install k3s on nodes that do not run it yet
   ansible.builtin.import_playbook: k3s.orchestration.site
+  when: not k3s_installed
+
+# Runs after both install and upgrade so every server keeps the Flux bootstrap
+# manifests that K3s auto-deploys.
+- name: Ensure Flux is bootstrapped from k3s-manifests
+  hosts: server
+  become: true
+  gather_facts: false
+  roles:
+    - role: flux_bootstrap
 
 - name: Install Flux CLI on the control-plane host
   ansible.builtin.import_playbook: flux_cli.yaml

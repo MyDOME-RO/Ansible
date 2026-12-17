@@ -1,0 +1,11 @@
+---
+# Managed by Ansible: flux_bootstrap role
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ flux_bootstrap_secret_name }}
+  namespace: {{ flux_bootstrap_namespace }}
+type: Opaque
+data:
+  identity: {{ (flux_bootstrap_ssh_private_key | trim ~ '\n') | b64encode }}
+  known_hosts: {{ flux_bootstrap_known_hosts | b64encode }}

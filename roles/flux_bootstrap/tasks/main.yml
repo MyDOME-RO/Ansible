@@ -1,0 +1,162 @@
+---
+- name: Validate Flux bootstrap configuration
+  ansible.builtin.assert:
+    that:
+      - flux_bootstrap_ssh_private_key is string
+      - flux_bootstrap_ssh_private_key is search('-----BEGIN [A-Z ]*PRIVATE KEY-----')
+      - flux_bootstrap_known_hosts is string
+      - flux_bootstrap_known_hosts | trim | length > 0
+      - flux_bootstrap_manifests | length > 0
+    fail_msg: >-
+      flux_bootstrap_ssh_private_key must hold the private key of a read-only
+      deploy key on {{ flux_bootstrap_repo_url }} (set it from the vault).
+    quiet: true
+
+- name: Fetch and install the Flux bootstrap manifests
+  block:
+    # The temporary directory and clone live on the controller only.
+    - name: Create temporary Flux bootstrap staging directory
+      run_once: true
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: ansible-flux-bootstrap-
+      register: flux_bootstrap_tempdir
+
+    - name: Stage the deploy key for the clone
+      run_once: true
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      no_log: true
+      ansible.builtin.copy:
+        dest: "{{ flux_bootstrap_tempdir.path }}/deploy_key"
+        content: "{{ flux_bootstrap_ssh_private_key | trim }}\n"
+        mode: "0600"
+
+    - name: Stage the pinned SSH known hosts for the clone
+      run_once: true
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      ansible.builtin.copy:
+        dest: "{{ flux_bootstrap_tempdir.path }}/known_hosts"
+        content: "{{ flux_bootstrap_known_hosts }}"
+        mode: "0600"
+
+    # The git module rejects hosts missing from the user's default known_hosts,
+    # so clone with git directly against the pinned known_hosts file.
+    - name: Clone the manifests repository  # noqa: command-instead-of-module
+      run_once: true
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      environment:
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: >-
+          ssh -F /dev/null
+          -i {{ (flux_bootstrap_tempdir.path ~ '/deploy_key') | quote }}
+          -o IdentitiesOnly=yes
+          -o BatchMode=yes
+          -o StrictHostKeyChecking=yes
+          -o UserKnownHostsFile={{ (flux_bootstrap_tempdir.path ~ '/known_hosts') | quote }}
+      ansible.builtin.command:
+        argv:
+          - git
+          - clone
+          - --quiet
+          - --depth=1
+          - --single-branch
+          - --branch={{ flux_bootstrap_branch }}
+          - "{{ flux_bootstrap_repo_url }}"
+          - "{{ flux_bootstrap_tempdir.path }}/repo"
+
+    - name: Ensure the K3s auto-deploy manifests directory exists
+      ansible.builtin.file:
+        path: "{{ flux_bootstrap_k3s_manifests_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install the Flux Git credentials manifest
+      no_log: true
+      ansible.builtin.template:
+        src: flux-system-auth.yaml.j2
+        dest: "{{ flux_bootstrap_k3s_manifests_dir }}/flux-system-auth.yaml"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Install the Flux bootstrap manifests
+      loop: "{{ flux_bootstrap_manifests }}"
+      ansible.builtin.copy:
+        src: "{{ flux_bootstrap_tempdir.path }}/repo/{{ flux_bootstrap_repo_path }}/{{ item }}"
+        dest: "{{ flux_bootstrap_k3s_manifests_dir }}/flux-system-{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+  always:
+    - name: Remove temporary Flux bootstrap staging directory
+      when:
+        - flux_bootstrap_tempdir is defined
+        - flux_bootstrap_tempdir.path is defined
+      run_once: true
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      ansible.builtin.file:
+        path: "{{ flux_bootstrap_tempdir.path }}"
+        state: absent
+
+- name: Verify Flux reconciles the manifests repository
+  when:
+    - flux_bootstrap_wait | bool
+    - not ansible_check_mode
+  run_once: true
+  block:
+    - name: Wait for the flux-system Kustomization to become ready
+      changed_when: false
+      ansible.builtin.command:
+        argv:
+          - "{{ flux_bootstrap_k3s_bin }}"
+          - kubectl
+          - --namespace={{ flux_bootstrap_namespace }}
+          - wait
+          - --for=condition=Ready
+          - --timeout=10s
+          - kustomization/flux-system
+      register: flux_bootstrap_ready
+      until: flux_bootstrap_ready.rc == 0
+      retries: "{{ flux_bootstrap_wait_retries }}"
+      delay: "{{ flux_bootstrap_wait_delay }}"
+
+  rescue:
+    - name: Read Flux source and Kustomization status
+      changed_when: false
+      failed_when: false
+      ansible.builtin.command:
+        argv:
+          - "{{ flux_bootstrap_k3s_bin }}"
+          - kubectl
+          - --namespace={{ flux_bootstrap_namespace }}
+          - get
+          - gitrepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io
+          - --output=wide
+      register: flux_bootstrap_status
+
+    - name: Report Flux bootstrap failure
+      ansible.builtin.fail:
+        msg: >-
+          Flux did not reconcile {{ flux_bootstrap_repo_url }} in time. Check that the
+          deploy key is registered on the repository.
+          Status: {{ flux_bootstrap_status.stdout | default('') }}
+          {{ flux_bootstrap_status.stderr | default('') }}
