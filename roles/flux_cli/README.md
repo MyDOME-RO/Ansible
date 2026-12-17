@@ -45,7 +45,9 @@ Changing the configured version performs either an upgrade or an explicit
 downgrade. It downloads only the matching archive from the official FluxCD
 GitHub release, verifies the pinned SHA-256 before extraction, verifies the
 staged binary, and installs it atomically with root ownership and mode `0755`.
-Temporary staging files are removed even when installation fails.
+Temporary staging files are removed even when installation fails. Flux reports
+its version as YAML (for example, `flux: v2.10.2`); the role matches this
+against the configured version without the `v` prefix.
 
 ## Updating or rolling back a version
 

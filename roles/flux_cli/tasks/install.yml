@@ -41,10 +41,12 @@
           - flux_cli_staged_version.rc == 0
           - >-
             flux_cli_staged_version.stdout is
-            search('(?m)^flux version ' ~ (flux_cli_version | regex_escape) ~ '(?:\s|$)')
+            search('(?m)^flux:[ ]*v?' ~ (flux_cli_version | regex_escape) ~ '[ ]*$')
         fail_msg: >-
-          The downloaded Flux CLI did not report the requested version
-          {{ flux_cli_version }}. The existing installation was left unchanged.
+          The downloaded Flux CLI did not report the requested version {{ flux_cli_version }}.
+          Exit code: {{ flux_cli_staged_version.rc }}.
+          stdout: {{ flux_cli_staged_version.stdout | default('') }}
+          stderr: {{ flux_cli_staged_version.stderr | default('') }}
         quiet: true
 
     - name: Ensure Flux CLI install directory exists

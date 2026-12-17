@@ -65,7 +65,7 @@
         or ((flux_cli_existing_version.rc | default(1)) != 0)
         or not (
           (flux_cli_existing_version.stdout | default(''))
-          is search('(?m)^flux version ' ~ (flux_cli_version | regex_escape) ~ '(?:\s|$)')
+          is search('(?m)^flux:[ ]*v?' ~ (flux_cli_version | regex_escape) ~ '[ ]*$')
         )
       }}
 
