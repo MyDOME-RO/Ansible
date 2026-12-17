@@ -1,0 +1,112 @@
+---
+- name: Manage Proxmox VM snapshots
+  hosts: "{{ target_host_group }}"
+  gather_facts: false
+
+  vars:
+    action_wait_timeout: 600
+
+  tasks:
+    - name: Validate snapshot parameters
+      ansible.builtin.assert:
+        that:
+          - proxmox_snapshoot_action in ['create', 'rollback', 'delete']
+          - proxmox_snapshoot_name | length > 0
+          - vmid is defined
+          - proxmox_node is defined
+          - proxmox_api_token_secret | length > 0
+        fail_msg: "Invalid Proxmox snapshot configuration"
+
+    - name: Check existing VM snapshots
+      ansible.builtin.uri:
+        url: >-
+          https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{ proxmox_node }}/qemu/{{ vmid }}/snapshot
+        method: GET
+        headers:
+          Authorization: >-
+            PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}
+        validate_certs: "{{ proxmox_validate_certs }}"
+        timeout: 30
+        return_content: true
+        status_code: 200
+      delegate_to: localhost
+      register: proxmox_existing_snapshots
+      no_log: true
+      when: proxmox_snapshoot_action == 'create'
+
+    - name: Fail if snapshot already exists
+      ansible.builtin.assert:
+        that:
+          - >-
+            proxmox_snapshoot_name not in
+            (proxmox_existing_snapshots.json.data
+             | map(attribute='name') | list)
+        fail_msg: >-
+          Snapshot '{{ proxmox_snapshoot_name }}' already exists
+          on VM {{ vmid }} ({{ inventory_hostname }}).
+          Snapshot creation aborted.
+        success_msg: >-
+          Snapshot '{{ proxmox_snapshoot_name }}' does not exist
+          on VM {{ vmid }}. Creation can proceed.
+      when: proxmox_snapshoot_action == 'create'
+
+    - name: Create VM snapshot
+      community.proxmox.proxmox_snap:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_token_id: "{{ proxmox_api_token_id }}"
+        api_token_secret: "{{ proxmox_api_token_secret }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ vmid }}"
+        snapname: "{{ proxmox_snapshoot_name }}"
+        description: "Created by Ansible"
+        state: present
+        vmstate: false
+        timeout: "{{ action_wait_timeout }}"
+      delegate_to: localhost
+      when: proxmox_snapshoot_action == 'create'
+
+    - block: 
+      - name: Roll back VM snapshot
+        community.proxmox.proxmox_snap:
+          api_host: "{{ proxmox_api_host }}"
+          api_user: "{{ proxmox_api_user }}"
+          api_token_id: "{{ proxmox_api_token_id }}"
+          api_token_secret: "{{ proxmox_api_token_secret }}"
+          validate_certs: "{{ proxmox_validate_certs }}"
+          node: "{{ proxmox_node }}"
+          vmid: "{{ vmid }}"
+          snapname: "{{ proxmox_snapshoot_name }}"
+          state: rollback
+          timeout: "{{ action_wait_timeout }}"
+        delegate_to: localhost
+
+      - name: Start VM after snapshot rollback
+        community.proxmox.proxmox_kvm:
+          api_host: "{{ proxmox_api_host }}"
+          api_user: "{{ proxmox_api_user }}"
+          api_token_id: "{{ proxmox_api_token_id }}"
+          api_token_secret: "{{ proxmox_api_token_secret }}"
+          validate_certs: "{{ proxmox_validate_certs }}"
+          node: "{{ proxmox_node }}"
+          vmid: "{{ vmid }}"
+          state: started
+          timeout: "{{ action_wait_timeout }}"
+        delegate_to: localhost
+      when: proxmox_snapshoot_action == 'rollback'
+
+    - name: Delete VM snapshot
+      community.proxmox.proxmox_snap:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_token_id: "{{ proxmox_api_token_id }}"
+        api_token_secret: "{{ proxmox_api_token_secret }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ vmid }}"
+        snapname: "{{ proxmox_snapshoot_name }}"
+        state: absent
+        timeout: "{{ action_wait_timeout }}"
+      delegate_to: localhost
+      when: proxmox_snapshoot_action == 'delete'
