@@ -10,6 +10,11 @@ flux_bootstrap_manifests:
 # Set it from the vault; the role fails when it is empty.
 flux_bootstrap_ssh_private_key: ""
 
+# age private key Flux uses to decrypt SOPS-encrypted manifests.
+# Set it from the vault; the role fails when it is empty.
+flux_bootstrap_sops_age_key: ""
+flux_bootstrap_sops_secret_name: sops-age
+
 # GitHub SSH host keys, published at https://api.github.com/meta (ssh_keys).
 # yamllint disable rule:line-length
 flux_bootstrap_known_hosts: |

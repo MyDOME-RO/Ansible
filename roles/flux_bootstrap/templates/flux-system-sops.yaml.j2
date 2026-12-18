@@ -1,0 +1,10 @@
+---
+# Managed by Ansible: flux_bootstrap role
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ flux_bootstrap_sops_secret_name }}
+  namespace: {{ flux_bootstrap_namespace }}
+type: Opaque
+data:
+  age.agekey: {{ (flux_bootstrap_sops_age_key | trim ~ '\n') | b64encode }}

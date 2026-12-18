@@ -4,12 +4,15 @@
     that:
       - flux_bootstrap_ssh_private_key is string
       - flux_bootstrap_ssh_private_key is search('-----BEGIN [A-Z ]*PRIVATE KEY-----')
+      - flux_bootstrap_sops_age_key is string
+      - flux_bootstrap_sops_age_key is search('AGE-SECRET-KEY-1[0-9A-Z]+')
       - flux_bootstrap_known_hosts is string
       - flux_bootstrap_known_hosts | trim | length > 0
       - flux_bootstrap_manifests | length > 0
     fail_msg: >-
       flux_bootstrap_ssh_private_key must hold the private key of a read-only
-      deploy key on {{ flux_bootstrap_repo_url }} (set it from the vault).
+      deploy key on {{ flux_bootstrap_repo_url }}, and flux_bootstrap_sops_age_key
+      the SOPS age private key (set both from the vault).
     quiet: true
 
 - name: Fetch and install the Flux bootstrap manifests
@@ -90,6 +93,15 @@
       ansible.builtin.template:
         src: flux-system-auth.yaml.j2
         dest: "{{ flux_bootstrap_k3s_manifests_dir }}/flux-system-auth.yaml"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Install the Flux SOPS decryption key manifest
+      no_log: true
+      ansible.builtin.template:
+        src: flux-system-sops.yaml.j2
+        dest: "{{ flux_bootstrap_k3s_manifests_dir }}/flux-system-sops.yaml"
         owner: root
         group: root
         mode: "0600"

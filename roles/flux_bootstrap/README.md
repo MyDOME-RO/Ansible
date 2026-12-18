@@ -12,7 +12,9 @@ it bootstrapped. The role:
 3. Writes the `flux-system` Secret (deploy key and known hosts) next to them,
    so Flux can read the repository after it becomes private. The key never
    goes to Git.
-4. Waits until the `flux-system` Kustomization is ready.
+4. Writes the `sops-age` Secret (age private key) so Flux can decrypt
+   SOPS-encrypted manifests such as the root CA.
+5. Waits until the `flux-system` Kustomization is ready.
 
 K3s applies the files itself, and Flux then manages `clusters/production`
 from Git, including its own components. `playbooks/k3s_deployment.yaml` runs
@@ -38,11 +40,24 @@ the role after both the install (`site`) and the upgrade paths.
 
 4. Delete the local key files.
 
+## SOPS age key
+
+Store the age private key (the `AGE-SECRET-KEY-1...` line, with its comment
+lines) in the vault as `vault_flux_sops_age_key`, and map it:
+
+```yaml
+flux_bootstrap_sops_age_key: "{{ vault_flux_sops_age_key }}"
+```
+
+Its public key is the `age` recipient in k3s-manifests' `.sops.yaml`.
+
 ## Variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `flux_bootstrap_ssh_private_key` | `""` | Deploy key private key. Required. |
+| `flux_bootstrap_sops_age_key` | `""` | SOPS age private key. Required. |
+| `flux_bootstrap_sops_secret_name` | `sops-age` | Secret referenced by `spec.decryption` in Flux Kustomizations. |
 | `flux_bootstrap_repo_url` | `ssh://git@github.com/MyDOME-RO/k3s-manifests` | Repository the controller clones. |
 | `flux_bootstrap_branch` | `main` | Branch to clone. |
 | `flux_bootstrap_repo_path` | `clusters/production/flux-system` | Folder holding the bootstrap manifests. |
