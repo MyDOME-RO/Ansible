@@ -49,3 +49,8 @@
   community.general.timezone:
     name: "{{ system_base_timezone }}"
   notify: Restart cron
+
+- name: Ensure NFS client is installed
+  ansible.builtin.package:
+    name: nfs-common
+    state: present
