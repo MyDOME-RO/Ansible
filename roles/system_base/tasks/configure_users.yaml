@@ -1,0 +1,98 @@
+---
+- name: Configure system groups
+  ansible.builtin.group:
+    name: "{{ item.group }}"
+    gid: "{{ item.gid | default(omit) }}"
+    state: present
+  loop: "{{ system_base_users }}"
+  when: item.group is defined
+  become: true
+
+- name: Configure system users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid | default(omit) }}"
+    group: "{{ item.group | default(item.name) }}"
+    shell: "{{ item.shell | default('/bin/bash') }}"
+    state: "{{ item.state | default('present') }}"
+    groups: "{{ item.groups | default(omit) }}"
+    append: false
+  loop: "{{ system_base_users }}"
+  when: item.name is defined
+  become: true
+
+- name: Get user group memberships
+  ansible.builtin.command:
+    argv:
+      - id
+      - -nG
+      - "{{ item.name }}"
+  loop: "{{ system_base_users }}"
+  when:
+    - item.name is defined
+    - item.state | default('present') == 'present'
+  register: system_base_user_groups
+  changed_when: false
+  become: true
+
+- name: Warn about unexpected group memberships
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: User {{ item.item.name }} belongs to unexpected groups:
+      {{ unexpected_groups | join(', ') }}
+  vars:
+    expected_groups: >-
+      {{
+        (item.item.groups | default([]))
+        + [item.item.group | default(item.item.name)]
+      }}
+    unexpected_groups: >-
+      {{
+        item.stdout.split()
+        | difference(expected_groups)
+      }}
+  loop: "{{ system_base_user_groups.results }}"
+  when:
+    - not (item.skipped | default(false))
+    - unexpected_groups | length > 0
+
+
+- name: Configure SSH authorized keys for system users
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.ssh_authorized_keys | join('\n') }}"
+    manage_dir: true
+  loop: "{{ system_base_users }}"
+  when: item.ssh_authorized_keys is defined
+  become: true
+
+- name: Set root Bash prompt to red
+  ansible.builtin.blockinfile:
+    path: /root/.bashrc
+    marker: "# {mark} ANSIBLE MANAGED ROOT PROMPT"
+    block: |
+      PS1='\[\e[1;31m\]\u\[\e[0m\]@\h:\w\$ '
+    create: true
+    owner: root
+    group: root
+    mode: '0644'
+  become: true
+
+- name: Configure user sudo rights
+  community.general.sudoers:
+    name: "{{ item.1.name }}"
+    user: "{{ item.0.name }}"
+    commands: "{{ item.1.commands }}"
+    nopassword: "{{ item.1.nopassword | default(false) }}"
+    state: "{{ item.1.state | default('present') }}"
+    validation: required
+  loop: >-
+    {{
+      system_base_users
+      | subelements('sudo_rights', skip_missing=True)
+    }}
+  loop_control:
+    label: "{{ item.0.name }} - {{ item.1.name }}"
+  when:
+    - item.0.state | default('present') == 'present'
+  become: true

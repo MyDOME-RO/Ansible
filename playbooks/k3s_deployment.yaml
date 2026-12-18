@@ -1,20 +1,16 @@
 ---
-- name: Install host DNS
-  ansible.builtin.import_playbook: coredns.yaml
-  vars:
-    target_host_group: k3s_cluster
-
-- name: Patch host DNS and prepare nodes
-  hosts: k3s_cluster
+- name: Ensure k3s prerequisites are met
+  hosts: "{{target_host_group|default('k3s_cluster')}}"
   become: true
   gather_facts: true
   roles:
-    - role: system_dns
-    - role: system_base
+    - role: rolehippie.coredns
     - role: containerd_apparmor
+    - role: system_dns
+
 
 - name: Detect existing k3s installations
-  hosts: k3s_cluster
+  hosts: "{{target_host_group|default('k3s_cluster')}}"
   gather_facts: false
   tasks:
     - name: Check for the k3s binary

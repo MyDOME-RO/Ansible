@@ -6,3 +6,11 @@ system_base_hostname: "{{ system_base_fqdn.split('.')[0] }}"
 system_base_timezone: Europe/Bucharest
 system_base_manage_etc_hosts: true
 system_base_preserve_hostname_cloud_init: true
+
+system_base_users:
+  - name: admin
+    group: admin
+    shell: /bin/bash
+    state: present
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKdEu1iqh2HkOxlGPpVYepKc5xid96ticf18P/AXvg5U MyDOME-Ansible

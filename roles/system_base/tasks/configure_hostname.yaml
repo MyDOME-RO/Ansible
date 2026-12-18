@@ -1,0 +1,46 @@
+---
+- name: Validate hostname
+  ansible.builtin.assert:
+    that:
+      - system_base_hostname is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - system_base_fqdn is match('^' ~ (system_base_hostname | regex_escape) ~ '(\\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*$')
+    fail_msg: >-
+      Invalid hostname '{{ system_base_hostname }}' or FQDN '{{ system_base_fqdn }}'.
+      The hostname must be lowercase letters, digits and hyphens (max 63 characters),
+      and the FQDN must start with it.
+    quiet: true
+
+- name: Keep hostname and FQDN resolvable in /etc/hosts
+  when: system_base_manage_etc_hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ ([system_base_fqdn, system_base_hostname] | unique) | join(' ') }}"
+    insertafter: '^127\.0\.0\.1\s'
+    owner: root
+    group: root
+    mode: u=rw,g=r,o=r
+
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ system_base_hostname }}"
+    use: systemd
+
+- name: Check for cloud-init
+  when: system_base_preserve_hostname_cloud_init
+  ansible.builtin.stat:
+    path: /etc/cloud/cloud.cfg.d
+  register: system_base_cloud_init
+
+- name: Prevent cloud-init from resetting the hostname
+  when:
+    - system_base_preserve_hostname_cloud_init
+    - system_base_cloud_init.stat.isdir | default(false)
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-mydome-preserve-hostname.cfg
+    content: |
+      # Managed by Ansible: system_base role
+      preserve_hostname: true
+    owner: root
+    group: root
+    mode: u=rw,g=r,o=r

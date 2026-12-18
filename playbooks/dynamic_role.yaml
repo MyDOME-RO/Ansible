@@ -1,0 +1,6 @@
+---
+- name: Install Flux CLI on K3s control-plane hosts
+  hosts: "{{target_host|default('all')}}"
+  gather_facts: true
+  roles:
+    - role: "{{target_role|default('ping')}}"

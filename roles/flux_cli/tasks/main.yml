@@ -92,7 +92,7 @@
     dest: /etc/profile.d/flux-cli.sh
     content: |
       # Managed by Ansible: flux_cli role
-      if [ -z "${KUBECONFIG:-}" ]; then
+      if [ "$(id -u)" -eq 0 ] && [ -z "${KUBECONFIG:-}" ]; then
         export KUBECONFIG={{ flux_cli_kubeconfig | quote }}
       fi
     owner: root

@@ -1,6 +1,6 @@
 ---
 - name: Test MyDOME SSH connectivity
-  hosts: all
+  hosts: "{{target_host_group|default('all')}}"
   gather_facts: false
 
   tasks:
