@@ -67,7 +67,7 @@
 
 # Runs after both install and upgrade so every server keeps the Flux bootstrap
 # manifests that K3s auto-deploys.
-- name: Ensure Flux is bootstrapped from k3s-manifests
+- name: Ensure Flux is deployed
   hosts: server
   become: true
   gather_facts: false
