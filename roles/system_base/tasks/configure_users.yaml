@@ -4,7 +4,7 @@
     name: "{{ item.group }}"
     gid: "{{ item.gid | default(omit) }}"
     state: present
-  loop: "{{ system_base_users }}"
+  loop: "{{ system_base_users + system_base_groups }}"
   when: item.group is defined
   become: true
 

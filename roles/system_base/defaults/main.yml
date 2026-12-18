@@ -8,9 +8,24 @@ system_base_manage_etc_hosts: true
 system_base_preserve_hostname_cloud_init: true
 
 system_base_users:
-  - name: admin
-    group: admin
-    shell: /bin/bash
-    state: present
+  - name: mimi
+    group: mimi
+    groups: ['adm', 'sudo', 'dip', 'plugdev', 'users', 'lxd', 'spifi']
     ssh_authorized_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKdEu1iqh2HkOxlGPpVYepKc5xid96ticf18P/AXvg5U MyDOME-Ansible
+      - ssh-ed25519 AAAAC3NzaCdsajldkjslajdla2HkOxlGPpVYepKc5xid96ticf18P/AXvg5U demo1
+      - ssh-ed25519 AAAAC3NzaC1lZDdsadsadada1VugQUV/DRZCb9JJRyKH+OOizDDvVj0nH1Qll demo2
+  - name: ansible
+    group: ansible
+    groups: ['sudo', 'spifi']
+    sudo_rights:
+      - name: ansible_all
+        commands: ALL
+        nopassword: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAdsadaqh2HkOxlGPpVYepKc5xid96ticf18P/AXvg5U dddd
+
+
+system_base_groups:
+  - group: spifi
+    gid: 1990
+    state: present
