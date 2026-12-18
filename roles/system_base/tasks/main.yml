@@ -9,17 +9,6 @@
     name: nfs-common
     state: present
 
-- name: Mount NFS backup directory
-  ansible.posix.mount:
-    src: "{{ nfs_mount_item.src }}"
-    path: "{{ nfs_mount_item.path }}"
-    fstype: nfs
-    opts: "{{ nfs_mount_item.opts }}"
-    state: mounted
-  loop: "{{ nfs_mounts }}"
-  loop_control:
-    loop_var: nfs_mount_item
-
 - name: Include additional configuration tasks
   ansible.builtin.include_tasks: "{{task_file}}"
   loop:
