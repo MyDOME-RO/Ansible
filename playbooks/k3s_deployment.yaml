@@ -73,6 +73,5 @@
   gather_facts: false
   roles:
     - role: flux_bootstrap
+    - role: flux_cli
 
-- name: Install Flux CLI on the control-plane host
-  ansible.builtin.import_playbook: flux_cli.yaml
