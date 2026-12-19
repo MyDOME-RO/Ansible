@@ -7,7 +7,7 @@
     - role: rolehippie.coredns
     - role: containerd_apparmor
     - role: system_dns
-    - role: fedora.linux_system_roles.storage
+    - role: storage
 
 
 - name: Detect existing k3s installations
@@ -75,7 +75,7 @@
   roles:
     - role: flux_bootstrap
     - role: flux_cli
-    - role: fedora.linux_system_roles.storage
+    - role: storage
       vars:
         storage_pools: "{{ storage_pool_openebs }}"
 

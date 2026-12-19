@@ -1,0 +1,32 @@
+---
+- name: Validate storage configuration
+  ansible.builtin.assert:
+    that:
+      - storage_pools is sequence
+      - storage_pools is not string
+      - storage_pools is not mapping
+      - storage_safe_mode is boolean
+      - storage_safe_mode
+    fail_msg: "The storage role requires storage_pools as a list and storage_safe_mode: true; destructive operations are not supported."
+
+- name: Validate pools before changing storage
+  ansible.builtin.include_tasks: validate_pool.yml
+  loop: "{{ storage_pools }}"
+  loop_control:
+    loop_var: storage_pool
+
+- name: Install storage tools
+  ansible.builtin.package:
+    name:
+      - lvm2
+      - xfsprogs
+      - e2fsprogs
+      - util-linux
+    state: present
+  when: storage_pools | length > 0
+
+- name: Configure storage pools
+  ansible.builtin.include_tasks: pool.yml
+  loop: "{{ storage_pools }}"
+  loop_control:
+    loop_var: storage_pool

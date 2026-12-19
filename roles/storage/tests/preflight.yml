@@ -1,0 +1,67 @@
+---
+- name: Test storage mount safety without provisioning disks
+  hosts: all
+  gather_facts: false
+  vars:
+    storage_pool:
+      name: test_vg
+    storage_volume:
+      name: test_lv
+      size: 1 GiB
+      fs_type: xfs
+      mount_point: "{{ storage_test_directory.path }}"
+  tasks:
+    - name: Create an isolated test directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: storage-preflight-
+      register: storage_test_directory
+
+    - name: Exercise mount guards
+      block:
+        - name: Accept an empty mount point
+          ansible.builtin.include_tasks: ../tasks/validate_volume.yml
+
+        - name: Add hidden data to the mount point
+          ansible.builtin.copy:
+            dest: "{{ storage_test_directory.path }}/.existing-data"
+            content: "Keep this data visible.\n"
+            mode: "0600"
+
+        - name: Verify populated mount points are rejected
+          block:
+            - name: Check populated mount point
+              ansible.builtin.include_tasks: ../tasks/validate_volume.yml
+
+            - name: Fail if populated mount point was accepted
+              ansible.builtin.fail:
+                msg: "The storage guard accepted a populated mount point."
+          rescue:
+            - name: Require the data-hiding guard to have failed
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Refuse to hide existing data with a new mount'
+
+        - name: Verify mounts from another device are rejected
+          block:
+            - name: Check an existing foreign mount
+              ansible.builtin.include_tasks: ../tasks/validate_volume.yml
+              vars:
+                storage_volume:
+                  name: test_lv
+                  size: 1 GiB
+                  mount_point: /proc
+
+            - name: Fail if foreign mount was accepted
+              ansible.builtin.fail:
+                msg: "The storage guard accepted a foreign mount."
+          rescue:
+            - name: Require the mount-source guard to have failed
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Refuse to replace a mount from another device'
+      always:
+        - name: Remove the isolated test directory
+          ansible.builtin.file:
+            path: "{{ storage_test_directory.path }}"
+            state: absent

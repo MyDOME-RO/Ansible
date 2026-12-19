@@ -1,0 +1,14 @@
+---
+- name: Create or extend the volume group without removing physical volumes
+  community.general.lvg:
+    vg: "{{ storage_pool.name }}"
+    pvs: "{{ storage_pool.disks }}"
+    state: present
+    force: false
+    remove_extra_pvs: false
+
+- name: Configure logical volumes
+  ansible.builtin.include_tasks: volume.yml
+  loop: "{{ storage_pool.volumes | default([]) }}"
+  loop_control:
+    loop_var: storage_volume

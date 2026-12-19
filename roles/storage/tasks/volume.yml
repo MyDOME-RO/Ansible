@@ -1,0 +1,30 @@
+---
+- name: Create or grow the logical volume without shrinking it
+  community.general.lvol:
+    vg: "{{ storage_pool.name }}"
+    lv: "{{ storage_volume.name }}"
+    size: "{{ storage_volume.size | regex_replace('(?i)\\s*(GiB|GB)$', 'g') }}"
+    state: present
+    shrink: false
+    force: false
+    resizefs: true
+
+- name: Create the filesystem without overwriting an existing filesystem
+  community.general.filesystem:
+    dev: "/dev/{{ storage_pool.name }}/{{ storage_volume.name }}"
+    fstype: "{{ storage_volume.fs_type | default('xfs') }}"
+    force: false
+
+- name: Ensure the mount directory exists
+  ansible.builtin.file:
+    path: "{{ storage_volume.mount_point }}"
+    state: directory
+    mode: "0755"
+
+- name: Persist and mount the logical volume
+  ansible.posix.mount:
+    path: "{{ storage_volume.mount_point }}"
+    src: "/dev/{{ storage_pool.name }}/{{ storage_volume.name }}"
+    fstype: "{{ storage_volume.fs_type | default('xfs') }}"
+    opts: "{{ storage_volume.mount_options | default('defaults') }}"
+    state: mounted

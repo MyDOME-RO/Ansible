@@ -1,0 +1,88 @@
+---
+- name: Require a pool mapping
+  ansible.builtin.assert:
+    that:
+      - storage_pool is mapping
+
+- name: Validate supported pool settings
+  ansible.builtin.assert:
+    that:
+      - storage_pool.name is defined
+      - storage_pool.name is string
+      - storage_pool.name is match('^[A-Za-z0-9_][A-Za-z0-9_.+-]*$')
+      - storage_pool.type | default('lvm') == 'lvm'
+      - storage_pool.state | default('present') == 'present'
+      - storage_pool.disks is defined
+      - storage_pool.disks is sequence
+      - storage_pool.disks is not string
+      - storage_pool.disks is not mapping
+      - storage_pool.disks | length > 0
+      - storage_pool.volumes | default([]) is sequence
+      - storage_pool.volumes | default([]) is not string
+      - storage_pool.volumes | default([]) is not mapping
+      - storage_pool.keys() | difference(['name', 'type', 'state', 'disks', 'volumes']) | length == 0
+    fail_msg: "Only present LVM pools with name, type, disks and optional volumes are supported."
+
+- name: Require absolute disk paths
+  ansible.builtin.assert:
+    that:
+      - storage_disk is string
+      - storage_disk is match('^/dev/[^ ,]+$')
+  loop: "{{ storage_pool.disks }}"
+  loop_control:
+    loop_var: storage_disk
+
+- name: Inspect configured disk devices
+  ansible.builtin.stat:
+    path: "{{ storage_disk }}"
+    follow: true
+  loop: "{{ storage_pool.disks }}"
+  loop_control:
+    loop_var: storage_disk
+  register: storage_disk_devices
+
+- name: Require existing block devices
+  ansible.builtin.assert:
+    that:
+      - storage_device.stat.isblk | default(false)
+    fail_msg: "Configured storage disk {{ storage_device.storage_disk }} is not an existing block device."
+  loop: "{{ storage_disk_devices.results }}"
+  loop_control:
+    loop_var: storage_device
+    label: "{{ storage_device.storage_disk }}"
+
+- name: Check disk signatures without modifying disks
+  ansible.builtin.command:
+    argv:
+      - blkid
+      - -p
+      - -s
+      - TYPE
+      - -s
+      - PTTYPE
+      - -o
+      - value
+      - "{{ storage_disk }}"
+  loop: "{{ storage_pool.disks }}"
+  loop_control:
+    loop_var: storage_disk
+  register: storage_disk_signatures
+  changed_when: false
+  failed_when: storage_disk_signatures.rc not in [0, 2]
+  check_mode: false
+
+- name: Refuse to overwrite disk signatures
+  ansible.builtin.assert:
+    that:
+      - storage_signature.stdout | trim in ['', 'LVM2_member']
+    fail_msg: "Disk {{ storage_signature.storage_disk }} contains an existing filesystem or partition table; migrate it manually."
+  loop: "{{ storage_disk_signatures.results }}"
+  loop_control:
+    loop_var: storage_signature
+    label: "{{ storage_signature.storage_disk }}"
+
+- name: Validate volumes and mount points
+  ansible.builtin.include_tasks: validate_volume.yml
+  loop: "{{ storage_pool.volumes | default([]) }}"
+  loop_control:
+    loop_var: storage_volume
