@@ -1,14 +1,35 @@
 ---
+# Installed from GitHub so that nothing depends on Ansible Galaxy being up.
+# Git sources need an exact tag, and every collection dependency must be listed.
 roles:
   - name: rolehippie.coredns
+    src: https://github.com/rolehippie/coredns.git
+    scm: git
+    version: v2.11.0
+  # Source of the sshd role in fedora.linux_system_roles, which is not
+  # installable from GitHub as a collection.
+  - name: willshersystems.sshd
+    src: https://github.com/willshersystems/ansible-sshd.git
+    scm: git
+    version: v0.37.0
 
 collections:
-  - name: community.general
-    version: ">=10.4.0"
-  - name: community.proxmox
-  - name: ansible.posix
-  - name: fedora.linux_system_roles
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: 14.1.0
+  # Dependency of community.general
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 1.1.5
+  - name: https://github.com/ansible-collections/community.proxmox.git
+    type: git
+    version: 2.1.0
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: 2.2.2
   - name: https://github.com/k3s-io/k3s-ansible.git
     type: git
     version: 1.2.1
-  - name: kubernetes.core
+  - name: https://github.com/ansible-collections/kubernetes.core.git
+    type: git
+    version: 7.0.0

@@ -1,0 +1,14 @@
+---
+roles:
+  - name: rolehippie.coredns
+
+collections:
+  - name: community.general
+    version: ">=10.4.0"
+  - name: community.proxmox
+  - name: ansible.posix
+  - name: fedora.linux_system_roles
+  - name: https://github.com/k3s-io/k3s-ansible.git
+    type: git
+    version: 1.2.1
+  - name: kubernetes.core
