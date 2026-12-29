@@ -5,3 +5,9 @@
   roles:
     - role: system_base
     - role: willshersystems.sshd
+  post_tasks:
+    - name: Unmask and enable the SSH service
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        masked: false
+        enabled: true
