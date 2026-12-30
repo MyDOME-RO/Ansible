@@ -1,0 +1,74 @@
+---
+- name: Validate the API load balancer inventory
+  ansible.builtin.assert:
+    that:
+      - groups['server'] | length >= 2
+      - groups['server'] | length <= 50
+      - k3s_api_lb_interface in ansible_facts
+      - ansible_facts[k3s_api_lb_interface]['ipv4']['address'] | default('') == ansible_host
+      - k3s_api_lb_port | int > 0
+      - k3s_api_lb_port | int < 65536
+      - k3s_api_lb_port | int != 6443
+      - k3s_api_lb_vrid | int >= 1
+      - k3s_api_lb_vrid | int <= 255
+      - k3s_api_lb_prefix | int >= 1
+      - k3s_api_lb_prefix | int <= 32
+    fail_msg: >-
+      The API load balancer requires 2-50 servers, the inventory address on
+      {{ k3s_api_lb_interface }}, a valid VIP prefix and VRID, and a frontend
+      port other than the K3s server port 6443.
+
+- name: Install HAProxy and Keepalived
+  ansible.builtin.apt:
+    name:
+      - haproxy
+      - keepalived
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    policy_rc_d: 101
+
+- name: Configure the K3s API proxy
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    owner: root
+    group: root
+    mode: "0644"
+    validate: haproxy -c -f %s
+  notify: Restart HAProxy
+
+- name: Apply proxy configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start HAProxy
+  ansible.builtin.systemd_service:
+    name: haproxy
+    enabled: true
+    state: started
+
+- name: Wait for the local API proxy to listen
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ k3s_api_lb_port }}"
+    timeout: 15
+  when: not ansible_check_mode
+
+- name: Configure the K3s API virtual IP
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: keepalived --config-test --use-file %s
+  notify: Restart Keepalived
+
+- name: Apply virtual IP configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start Keepalived
+  ansible.builtin.systemd_service:
+    name: keepalived
+    enabled: true
+    state: started

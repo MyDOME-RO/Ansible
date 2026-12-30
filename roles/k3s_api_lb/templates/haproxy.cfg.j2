@@ -1,0 +1,23 @@
+# Managed by Ansible.
+global
+    log /dev/log local0
+
+defaults
+    log global
+    mode tcp
+    option tcplog
+    timeout connect 10s
+    timeout client 1h
+    timeout server 1h
+
+frontend k3s_api
+    bind *:{{ k3s_api_lb_port }}
+    default_backend k3s_servers
+
+backend k3s_servers
+    balance roundrobin
+    option tcp-check
+    default-server inter 10s downinter 5s
+{% for host in groups['server'] %}
+    server k3s-{{ loop.index }} {{ hostvars[host].ansible_host }}:6443 check
+{% endfor %}

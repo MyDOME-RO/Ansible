@@ -9,6 +9,15 @@
     - role: system_dns
     - role: storage
 
+- name: Deploy the K3s API load balancer
+  hosts: server
+  become: true
+  gather_facts: true
+  #serial: 1
+  any_errors_fatal: true
+  roles:
+    - role: k3s_api_lb
+
 
 - name: Detect existing k3s installations
   hosts: "{{target_host_group|default('k3s_cluster')}}"
@@ -58,6 +67,16 @@
         owner: root
         group: root
         mode: "0600"
+      notify: Restart K3s server
+
+    - name: Add extra addresses to the API server certificate
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml.d/tls-san.yaml
+        content: "{{ {'tls-san+': k3s_extra_tls_sans} | to_nice_yaml }}"
+        owner: root
+        group: root
+        mode: "0600"
+      when: k3s_extra_tls_sans | default([]) | length > 0
       notify: Restart K3s server
 
   handlers:

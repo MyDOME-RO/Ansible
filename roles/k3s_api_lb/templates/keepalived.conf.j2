@@ -1,0 +1,32 @@
+# Managed by Ansible.
+global_defs {
+    enable_script_security
+    script_user root
+}
+
+vrrp_script chk_haproxy {
+    script "/usr/bin/systemctl is-active --quiet haproxy"
+    interval 2
+    fall 2
+    rise 2
+}
+
+vrrp_instance k3s_api {
+    state BACKUP
+    interface {{ k3s_api_lb_interface }}
+    virtual_router_id {{ k3s_api_lb_vrid }}
+    priority {{ 200 - groups['server'].index(inventory_hostname) }}
+    advert_int 1
+    unicast_src_ip {{ ansible_host }}
+    unicast_peer {
+{% for host in groups['server'] if host != inventory_hostname %}
+        {{ hostvars[host].ansible_host }}
+{% endfor %}
+    }
+    virtual_ipaddress {
+        {{ k3s_api_lb_vip }}/{{ k3s_api_lb_prefix }} dev {{ k3s_api_lb_interface }}
+    }
+    track_script {
+        chk_haproxy
+    }
+}

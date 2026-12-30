@@ -1,0 +1,35 @@
+---
+- name: Verify the API load balancer configuration
+  hosts: server
+  gather_facts: false
+  vars:
+    haproxy_config: "{{ lookup('ansible.builtin.template', '../templates/haproxy.cfg.j2') }}"
+    keepalived_config: "{{ lookup('ansible.builtin.template', '../templates/keepalived.conf.j2') }}"
+    server_config: "{{ server_config_yaml | from_yaml }}"
+  tasks:
+    - name: Verify frontend, backends, and registration settings
+      ansible.builtin.assert:
+        that:
+          - "'bind *:7443' in haproxy_config"
+          - "'server k3s-' in haproxy_config"
+          - haproxy_config | regex_findall('server k3s-[0-9]+ [^ ]+:6443 check') | length == groups['server'] | length
+          - "'172.16.11.109/24 dev eth0' in keepalived_config"
+          - "'unicast_src_ip ' ~ ansible_host in keepalived_config"
+          - "'priority ' ~ (200 - groups['server'].index(inventory_hostname)) in keepalived_config"
+          - "'systemctl is-active --quiet haproxy' in keepalived_config"
+          - api_endpoint == '172.16.11.109'
+          - api_port | int == 7443
+          - server_config['tls-san'] == k3s_extra_tls_sans
+          - api_endpoint in server_config['tls-san']
+
+    - name: Verify each backend
+      ansible.builtin.assert:
+        that:
+          - hostvars[item].ansible_host ~ ':6443 check' in haproxy_config
+      loop: "{{ groups['server'] }}"
+
+    - name: Verify each remote VRRP peer
+      ansible.builtin.assert:
+        that:
+          - hostvars[item].ansible_host in keepalived_config
+      loop: "{{ groups['server'] | difference([inventory_hostname]) }}"
